@@ -7,8 +7,9 @@ import pydantic
 import pydantic_settings
 
 from payapi.core import annotations
+from payapi.core.profiles import Profile
 
-from . import database_configs, gunicorn_configs, log_configs
+from . import cart_total_configs, database_configs, gunicorn_configs, log_configs
 
 _logger = logging.getLogger(__name__)
 
@@ -33,10 +34,12 @@ class ServerConfig(pydantic.BaseModel):
 class AppConfig(pydantic_settings.BaseSettings):
     model_config = pydantic_settings.SettingsConfigDict(yaml_file=CONFIG_PATH)
 
+    injection_profiles: set[Profile] = set()  # Injection profiles to load, e.g. to use the mock of a service
     server: ServerConfig = ServerConfig()
     logs: log_configs.LogsConfig = log_configs.LogsConfig()
     gunicorn: gunicorn_configs.GunicornConfig = gunicorn_configs.GunicornConfig()
     database: database_configs.DatabaseConfig = database_configs.DatabaseConfig()
+    cart_total_service: cart_total_configs.CartTotalServiceConfig = cart_total_configs.CartTotalServiceConfig()
 
     @override
     @classmethod

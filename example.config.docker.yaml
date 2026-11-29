@@ -1,3 +1,7 @@
+# Injection profiles to load. `mocked` replaces the external services (e.g. the cart total service)
+# by their mocks in the app.
+injection_profiles: [mocked]
+
 server:
   env: local
   project_name: PayApi
@@ -32,3 +36,15 @@ database:
   max_overflow: 0
   pool_timeout: 30
   pool_pre_ping: true
+
+cart_total_service:
+  base_url: http://host.docker.internal:8001  # The service runs outside docker compose
+  timeout: 5  # Seconds, for each attempt
+  cart_total:
+    path: /carts/total
+    retry:
+      total: 3  # Retries after the first attempt
+      backoff_factor: 0.5
+      max_backoff_wait: 5
+      status_forcelist: [429, 502, 503, 504]
+      allowed_methods: [POST]  # The endpoint only calculates, so its POST is safe to retry

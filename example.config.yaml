@@ -1,3 +1,6 @@
+
+injection_profiles: [mocked]
+
 server:
   env: local
   project_name: PayApi
@@ -32,3 +35,15 @@ database:
   max_overflow: 0
   pool_timeout: 30
   pool_pre_ping: true
+
+cart_total_service:
+  base_url: http://localhost:8001
+  timeout: 5
+  cart_total:
+    path: /carts/total
+    retry:
+      total: 3
+      backoff_factor: 0.5
+      max_backoff_wait: 5
+      status_forcelist: [429, 502, 503, 504]
+      allowed_methods: [POST]
