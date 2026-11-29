@@ -6,11 +6,13 @@ and close it on graceful shutdown (SIGTERM).
 
 import contextlib
 
+import injection
+
 from payapi.configs.app_configs import AppConfig
 from payapi.core.logs import logger_configure
 from payapi.main import lifespan
 
-_config = AppConfig()
+_config: AppConfig = injection.get_instance(AppConfig)
 _lifespan_context = contextlib.ExitStack()
 
 # Server socket
