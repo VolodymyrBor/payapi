@@ -17,4 +17,4 @@ def main(app_config: AppConfig):
 
 
 if __name__ == '__main__':
-    main()
+    main()  # pyrefly: ignore[missing-argument]
