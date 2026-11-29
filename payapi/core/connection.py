@@ -38,8 +38,8 @@ class ResourceManager(Connectable, Closable, abc.ABC):
 
 class ConnectionManager[T](ResourceManager, abc.ABC):
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self._connection: T | None = None
 
     @override

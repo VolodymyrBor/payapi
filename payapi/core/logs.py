@@ -1,5 +1,6 @@
 import logging
 import sys
+import functools
 
 import injection
 
@@ -32,3 +33,14 @@ def get_logger(name: str) -> logging.Logger:
     :param name: The name of the logger
     """
     return logging.getLogger(f'{_BASE_NAME}.{name}')
+
+
+class LoggerMixin:
+    logger_name: str | None = None
+
+    @functools.cached_property
+    def logger(self) -> logging.Logger:
+        return get_logger(self._get_logger_name())
+
+    def _get_logger_name(self) -> str:
+        return self.logger_name or type(self).__name__

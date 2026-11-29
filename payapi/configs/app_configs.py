@@ -8,7 +8,7 @@ import pydantic_settings
 
 from payapi.core import annotations
 
-from . import gunicorn_configs, log_configs
+from . import database_configs, gunicorn_configs, log_configs
 
 _logger = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ class AppConfig(pydantic_settings.BaseSettings):
     server: ServerConfig = ServerConfig()
     logs: log_configs.LogsConfig = log_configs.LogsConfig()
     gunicorn: gunicorn_configs.GunicornConfig = gunicorn_configs.GunicornConfig()
+    database: database_configs.DatabaseConfig = database_configs.DatabaseConfig()
 
     @override
     @classmethod

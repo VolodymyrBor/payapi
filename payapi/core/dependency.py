@@ -7,7 +7,7 @@ from injection.loaders import PythonModuleLoader
 
 from payapi.configs.app_configs import AppConfig
 
-from .configurable import ConfigurableResourceManager
+from .configurable import ConfigurableResourceManager, ConfigurableConnectionManager
 from .connection import ResourceManager
 
 
@@ -16,7 +16,7 @@ class Scope(enum.StrEnum):
     REQUEST = 'request'  # Request scope
 
 
-def scoped_factory(scope: Scope):
+def scoped_resource_manager(scope: Scope):
     """Register `ResourceManager` as a scoped dependency factory."""
 
     def wrapper[T: ResourceManager](dependency_cls: type[T]) -> type[T]:
@@ -31,10 +31,25 @@ def scoped_factory(scope: Scope):
     return wrapper
 
 
-def scoped_configurable_factory(scope: Scope):
+def scoped_conf_resource_manager(scope: Scope):
     """Register `ConfigurableResourceManager` as a scoped dependency factory."""
 
     def wrapper[T: ConfigurableResourceManager](dependency_cls: type[T]) -> type[T]:
+
+        @scoped(scope, on=dependency_cls)
+        def dependency_factory(config: AppConfig) -> Iterator[T]:
+            with dependency_cls.from_config(config) as dependency:
+                yield dependency
+
+        return dependency_cls
+
+    return wrapper
+
+
+def scoped_conf_connection_manager(scope: Scope):
+    """Register `ConfigurableConnectionManager` as a scoped dependency factory."""
+
+    def wrapper[T: ConfigurableConnectionManager](dependency_cls: type[T]) -> type[T]:
 
         @scoped(scope, on=dependency_cls)
         def dependency_factory(config: AppConfig) -> Iterator[T]:

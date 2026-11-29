@@ -12,3 +12,23 @@ logs:
   root_level: WARNING
   datefmt: '%Y-%m-%d %H:%M:%S'
   fmt: '%(asctime)s %(levelname)-7s %(name)-15s: %(message)s'
+
+gunicorn:
+  workers: 1
+  threads: 8
+  timeout: 30
+  graceful_timeout: 25
+  keepalive: 5
+  forwarded_allow_ips: ['127.0.0.1', '::1']
+
+database:
+  host: localhost  # `postgres` when the app runs in docker compose
+  port: 5432
+  name: payapi
+  user: payapi
+  password: payapi
+  echo: false
+  pool_size: 8  # >= gunicorn threads
+  max_overflow: 0
+  pool_timeout: 30
+  pool_pre_ping: true

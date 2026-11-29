@@ -4,7 +4,7 @@ import pydantic
 
 from payapi.configs.app_configs import AppConfig
 
-from .connection import ResourceManager
+from .connection import ResourceManager, ConnectionManager
 
 
 class Configurable[ConfigT: pydantic.BaseModel](abc.ABC):
@@ -20,5 +20,18 @@ class Configurable[ConfigT: pydantic.BaseModel](abc.ABC):
         super().__init__(*args, **kwargs)
 
 
-class ConfigurableResourceManager(ResourceManager, Configurable, abc.ABC):
+class ConfigurableResourceManager[ConfigT: pydantic.BaseModel](ResourceManager, Configurable[ConfigT], abc.ABC):
     """`ResourceManager` that can be configured using the `AppConfig`"""
+
+
+
+class ConfigurableConnectionManager[
+    ConfigT: pydantic.BaseModel,
+    ConnectionT,
+](
+    ConnectionManager[ConnectionT],
+    Configurable[ConfigT],
+    abc.ABC,
+):
+    """`ConnectionManager` that can be configured using the `AppConfig`"""
+
