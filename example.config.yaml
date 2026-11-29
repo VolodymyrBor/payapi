@@ -1,0 +1,14 @@
+server:
+  env: local
+  project_name: PayApi
+  debug: false
+  allowed_hosts: ['*']
+  host: 0.0.0.0
+  port: 8000
+
+logs:
+  base_name: payapi
+  level: INFO
+  root_level: WARNING
+  datefmt: '%Y-%m-%d %H:%M:%S'
+  fmt: '%(asctime)s %(levelname)-7s %(name)-15s: %(message)s'

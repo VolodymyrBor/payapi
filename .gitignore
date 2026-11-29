@@ -1,0 +1,14 @@
+# IDE
+.idea
+
+# Venv
+.venv
+venv
+
+# Configs
+.config.yaml
+
+# Caches
+__pycache__/
+.pytest_cache/
+.ruff_cache/
