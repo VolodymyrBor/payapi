@@ -1,4 +1,5 @@
 import pydantic
+import sqlalchemy
 
 from payapi.core import annotations
 
@@ -15,3 +16,14 @@ class DatabaseConfig(pydantic.BaseModel):
     max_overflow: pydantic.NonNegativeInt = 0
     pool_timeout: pydantic.PositiveInt = 30
     pool_pre_ping: bool = True
+
+    @property
+    def url(self) -> sqlalchemy.URL:
+        return sqlalchemy.URL.create(
+            drivername='postgresql+psycopg',
+            host=self.host,
+            port=self.port,
+            database=self.name,
+            username=self.user,
+            password=self.password.get_secret_value(),
+        )

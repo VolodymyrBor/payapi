@@ -14,6 +14,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY payapi ./payapi
 COPY wsgi.py gunicorn.conf.py ./
+COPY migrations ./migrations
+COPY alembic.ini ./
 
 EXPOSE 8000
 

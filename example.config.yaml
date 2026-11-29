@@ -22,7 +22,7 @@ gunicorn:
   forwarded_allow_ips: ['127.0.0.1', '::1']
 
 database:
-  host: localhost  # `postgres` when the app runs in docker compose
+  host: localhost
   port: 5432
   name: payapi
   user: payapi

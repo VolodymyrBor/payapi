@@ -5,12 +5,10 @@ import sqlalchemy
 from sqlalchemy import orm
 
 from payapi.core import logs
+from payapi.core.configurable import ConfigurableConnectionManager
+from payapi.core.dependency import Scope, scoped_conf_connection_manager
 from payapi.configs.app_configs import AppConfig
 from payapi.configs.database_configs import DatabaseConfig
-
-from .configurable import ConfigurableConnectionManager
-from .dependency import Scope, scoped_conf_connection_manager
-
 
 @scoped_conf_connection_manager(Scope.LIFESPAN)
 class Database(ConfigurableConnectionManager[DatabaseConfig, sqlalchemy.Engine], logs.LoggerMixin):
@@ -34,16 +32,8 @@ class Database(ConfigurableConnectionManager[DatabaseConfig, sqlalchemy.Engine],
 
     @override
     def _create_connection(self) -> sqlalchemy.Engine:
-        url = sqlalchemy.URL.create(
-            drivername='postgresql+psycopg',
-            host=self.config.host,
-            port=self.config.port,
-            database=self.config.name,
-            username=self.config.user,
-            password=self.config.password.get_secret_value(),
-        )
         return sqlalchemy.create_engine(
-            url,
+            self.config.url,
             echo=self.config.echo,
             pool_size=self.config.pool_size,
             max_overflow=self.config.max_overflow,

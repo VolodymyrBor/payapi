@@ -1,21 +1,33 @@
 version: '3'
 
+# Shared for app containers
+x-payapi: &payapi
+  build:
+    context: .
+    dockerfile: Dockerfile
+  volumes:
+    - ./.config.docker.yaml:/app/.config.yaml:ro
+
 services:
 
   payapi:
+    <<: *payapi
     container_name: 'payapi'
-    build:
-      context: .
-      dockerfile: Dockerfile
     ports:
       - '8000:8000'
-    volumes:
-      - ./.config.yaml:/app/.config.yaml:ro
     depends_on:
-      - postgres
-    # Compose waits 10s by default before SIGKILL; match the Kubernetes grace period
-    # so gunicorn's graceful shutdown and the lifespan teardown can finish.
+      migrations:
+        condition: service_completed_successfully
     stop_grace_period: 30s
+
+  # Applies the migrations once and exits; the app starts only if they succeed
+  migrations:
+    <<: *payapi
+    container_name: 'payapi-migrations'
+    command: ['.venv/bin/alembic', 'upgrade', 'head']
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   postgres:
     image: postgres:18
@@ -28,6 +40,11 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'payapi', '-d', 'payapi']
+      interval: 2s
+      timeout: 5s
+      retries: 15
 
 
 volumes:
