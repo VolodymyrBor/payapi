@@ -25,10 +25,10 @@ class MockCartTotalService(BaseCartTotalService):
         self.product_table = product_table
 
     @override
-    def get_total(self, cart_id: uuid.UUID) -> models.CartTotal:
+    def _get_total(self, cart_id: uuid.UUID) -> models.CartTotal:
         items = self.cart_item_table.find_many(CartItemDb.cart_id == cart_id)
         if not items:
-            raise CartTotalError(cart_id)
+            raise CartTotalError(cart_id, 'the cart has no items')
         return models.CartTotal(
             amount=sum((item.quantity * item.unit_price for item in items), decimal.Decimal(0)),
             currency=self.product_table.get(items[0].product_id).currency,
