@@ -3,7 +3,7 @@ import uuid
 import sqlalchemy
 from sqlalchemy import orm
 
-from payapi.core.database.db_models import Base, CreatedAt, Currency, Price, TextEnum, UpdatedAt, UuidPk
+from payapi.core.database.db_models import Base, CreatedAt, Currency, OnDelete, Price, TextEnum, UpdatedAt, UuidPk
 
 from .enums import PaymentStatus
 
@@ -31,3 +31,20 @@ sqlalchemy.Index(
     unique=True,
     postgresql_where=PaymentDb.status.in_([PaymentStatus.PENDING, PaymentStatus.SUCCEEDED]),
 )
+
+
+class PaymentItemDb(Base):
+    """A cart item as it was when the payment started: what the payment pays for, whatever happens to the cart"""
+
+    __tablename__ = 'payment_items'
+
+    id: orm.Mapped[UuidPk]
+    payment_id: orm.Mapped[uuid.UUID] = orm.mapped_column(
+        sqlalchemy.ForeignKey('payments.id', ondelete=OnDelete.CASCADE),
+    )
+    product_id: orm.Mapped[uuid.UUID] = orm.mapped_column(sqlalchemy.ForeignKey('products.id'))
+    quantity: orm.Mapped[int]
+    unit_price: orm.Mapped[Price]
+
+
+sqlalchemy.Index('idx_payment_items_payment_id', PaymentItemDb.payment_id)

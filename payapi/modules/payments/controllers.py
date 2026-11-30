@@ -1,4 +1,8 @@
+import collections
+import decimal
 import http
+import uuid
+from collections.abc import Iterable
 from typing import override
 
 import injection
@@ -18,9 +22,11 @@ from payapi.modules.shop.tables import CartItemTable, CartTable, UserPaymentMeth
 
 from . import models
 from .enums import PaymentStatus
-from .tables import PaymentTable
+from .tables import PaymentItemTable, PaymentTable
 
 LIVE_PAYMENT_CONSTRAINT = 'uq_payments_cart_id_live'  # At most one pending or succeeded payment per cart
+
+type ItemLines = collections.Counter[tuple[uuid.UUID, int, decimal.Decimal]]
 
 
 @injection.scoped(Scope.REQUEST)
@@ -28,7 +34,8 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
     """Starts the payment of the active cart of a user, as `PAYMENT_FLOW.md` describes.
 
     The pending payment is committed before the card is charged, so a charge always has a record,
-    even if the process dies before the result is saved.
+    even if the process dies before the result is saved. It is committed with a snapshot of the cart items,
+    which is what it pays for: the cart is never locked, and changes to it after that don't change the payment.
     """
 
     def __init__(
@@ -38,6 +45,7 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         cart_item_table: CartItemTable,
         payment_method_table: UserPaymentMethodTable,
         payment_table: PaymentTable,
+        payment_item_table: PaymentItemTable,
         cart_total_service: BaseCartTotalService,
         payment_provider: BasePaymentProviderService,
     ):
@@ -46,15 +54,17 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         self.cart_item_table = cart_item_table
         self.payment_method_table = payment_method_table
         self.payment_table = payment_table
+        self.payment_item_table = payment_item_table
         self.cart_total_service = cart_total_service
         self.payment_provider = payment_provider
 
     @override
     def response(self, request: models.PaymentRequest) -> models.PaymentGet:
         cart = self._get_active_cart(request)
+        cart_items = self._get_cart_items(cart)
         payment_method = self._get_payment_method(request)
         total = self._get_total(cart)
-        payment = self._start_payment(cart, payment_method, total)
+        payment = self._start_payment(cart, cart_items, payment_method, total)
         charge = self._charge(payment, payment_method)
         return self._save_result(payment, charge)
 
@@ -67,9 +77,13 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
             raise ControllerError(http.HTTPStatus.NOT_FOUND, 'The cart is not found')
         if cart.status != CartStatus.ACTIVE:
             raise ControllerError(http.HTTPStatus.CONFLICT, f'The cart is {cart.status}, not active')
-        if not self.cart_item_table.count(shop_db_models.CartItemDb.cart_id == cart.id):
-            raise ControllerError(http.HTTPStatus.UNPROCESSABLE_ENTITY, 'The cart has no items')
         return cart
+
+    def _get_cart_items(self, cart: shop_models.CartGet) -> list[shop_models.CartItemGet]:
+        cart_items = self.cart_item_table.find_many(shop_db_models.CartItemDb.cart_id == cart.id)
+        if not cart_items:
+            raise ControllerError(http.HTTPStatus.UNPROCESSABLE_ENTITY, 'The cart has no items')
+        return cart_items
 
     def _get_payment_method(self, request: models.PaymentRequest) -> shop_models.UserPaymentMethodGet:
         payment_method_db = shop_db_models.UserPaymentMethodDb
@@ -98,9 +112,11 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
     def _start_payment(
         self,
         cart: shop_models.CartGet,
+        cart_items: list[shop_models.CartItemGet],
         payment_method: shop_models.UserPaymentMethodGet,
         total: CartTotal,
     ) -> models.PaymentGet:
+        """Commit the pending payment with a snapshot of the cart, if the cart is still what the total was taken of"""
         try:
             payment = self.payment_table.insert(
                 models.PaymentCreate(
@@ -117,6 +133,10 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
                 http.HTTPStatus.CONFLICT,
                 'The cart already has a pending or succeeded payment',
             ) from error
+        payment_items = self.payment_item_table.copy_cart_items(payment.id, cart.id)
+        if _item_lines(payment_items) != _item_lines(cart_items):
+            self.session.rollback()
+            raise ControllerError(http.HTTPStatus.CONFLICT, 'The cart changed during the payment, confirm it again')
         self.session.commit()
         return payment
 
@@ -154,3 +174,8 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         self.session.commit()
         self.logger.info('Payment id %s: %s', payment.id, payment.status)
         return payment
+
+
+def _item_lines(items: Iterable[shop_models.CartItemGet | models.PaymentItemGet]) -> ItemLines:
+    """What the items are, whatever their order: a product can be in a cart more than once"""
+    return collections.Counter((item.product_id, item.quantity, item.unit_price) for item in items)

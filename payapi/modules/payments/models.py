@@ -33,6 +33,17 @@ class PaymentGet(PaymentCreate):
     updated_at: datetime.datetime
 
 
+class PaymentItemCreate(pydantic.BaseModel):
+    payment_id: uuid.UUID
+    product_id: uuid.UUID
+    quantity: pydantic.PositiveInt
+    unit_price: annotations.Price
+
+
+class PaymentItemGet(PaymentItemCreate):
+    id: uuid.UUID
+
+
 class PaymentRequest(pydantic.BaseModel):
     """Request body to start the payment for the active cart of a user"""
 
