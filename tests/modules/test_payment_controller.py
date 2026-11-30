@@ -25,6 +25,7 @@ from payapi.modules.shop.enums import CartStatus
 from payapi.modules.shop.tables import UserPaymentMethodTable
 from tests.payment_helpers import (
     cart_status,
+    connections_in_use,
     handle,
     payment_item_lines,
     payment_statuses,
@@ -175,6 +176,25 @@ class FreeCartTotalService(BaseCartTotalService):
 def test_total_that_is_not_positive_is_unprocessable(shop):
     assert rejection(shop.payment_request(), FreeCartTotalService()) is errors.UnprocessableError
     assert payment_statuses(shop.cart_id) == []
+
+
+class ConnectionCountingTotalService(BaseCartTotalService):
+    """Records how many database connections are in use while the total is calculated"""
+
+    connections_in_use: int | None = None
+
+    @override
+    def _get_total(self, cart_id: uuid.UUID) -> CartTotal:
+        self.connections_in_use = connections_in_use()
+        return CartTotal(amount=QUANTITY * UNIT_PRICE, currency='USD')
+
+
+def test_no_database_connection_is_held_while_the_total_is_calculated(shop):
+    total_service = ConnectionCountingTotalService()
+
+    handle(shop.payment_request(), total_service)
+
+    assert total_service.connections_in_use == 0
 
 
 class CartUpdateError(Exception):

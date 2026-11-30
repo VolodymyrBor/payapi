@@ -66,12 +66,70 @@ def test_request_repeated_with_the_idempotency_key_gets_the_same_answer(client, 
     assert response.json['idempotency_key'] == 'key-1'
 
 
-def test_idempotency_key_header_wins_over_the_body(client, shop):
+def test_idempotency_key_can_be_in_both_the_header_and_the_body(client, shop):
+    body = payment_body(shop, idempotency_key='key-1')
+
+    response = client.post('/api/payments', json=body, headers={'Idempotency-Key': 'key-1'})
+
+    assert response.status_code == 201
+    assert response.json['idempotency_key'] == 'key-1'
+
+
+def test_different_idempotency_keys_in_the_header_and_the_body_are_a_bad_request(client, shop):
     body = payment_body(shop, idempotency_key='body-key')
 
     response = client.post('/api/payments', json=body, headers={'Idempotency-Key': 'header-key'})
 
-    assert response.json['idempotency_key'] == 'header-key'
+    assert response.status_code == 400
+    assert response.json == {'detail': 'The Idempotency-Key header and `idempotency_key` of the body are different'}
+
+
+def test_idempotency_key_of_the_body_is_used_without_the_header(client, shop):
+    response = client.post('/api/payments', json=payment_body(shop, idempotency_key='body-key'))
+
+    assert response.json['idempotency_key'] == 'body-key'
+
+
+def test_empty_idempotency_key_header_is_no_key(client, shop):
+    response = client.post('/api/payments', json=payment_body(shop), headers={'Idempotency-Key': ''})
+
+    assert response.status_code == 201
+    assert response.json['idempotency_key'] is None
+
+
+def test_too_long_idempotency_key_header_is_a_bad_request(client, shop):
+    response = client.post('/api/payments', json=payment_body(shop), headers={'Idempotency-Key': 'k' * 256})
+
+    assert response.status_code == 400
+    assert response.json == {'detail': 'The Idempotency-Key header is longer than 255 characters'}
+
+
+def test_too_long_idempotency_key_of_the_body_is_a_bad_request(client, shop):
+    response = client.post('/api/payments', json=payment_body(shop, idempotency_key='k' * 256))
+
+    assert response.status_code == 400
+    assert [error['loc'] for error in response.json['validation_error']['body_params']] == [['idempotency_key']]
+
+
+def test_body_that_is_not_json_is_answered_as_json(client):
+    response = client.post('/api/payments', data='user_id=1', content_type='text/plain')
+
+    assert response.status_code == 415
+    assert set(response.get_json()) == {'detail'}
+
+
+def test_wrong_method_is_answered_as_json(client):
+    response = client.get('/api/payments')
+
+    assert response.status_code == 405
+    assert set(response.get_json()) == {'detail'}
+
+
+def test_unknown_path_is_answered_as_json(client):
+    response = client.get('/api/unknown')
+
+    assert response.status_code == 404
+    assert set(response.get_json()) == {'detail'}
 
 
 def test_invalid_body_is_a_bad_request(client):

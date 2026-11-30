@@ -9,4 +9,4 @@ class Controller[RequestT: pydantic.BaseModel, ResponseT: pydantic.BaseModel](lo
 
     @abc.abstractmethod
     def response(self, request: RequestT) -> ResponseT:
-       pass
+        pass

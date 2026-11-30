@@ -20,7 +20,7 @@ class PaymentCreate(pydantic.BaseModel):
 
 class PaymentUpdate(pydantic.BaseModel):
     status: PaymentStatus | None = None
-    provider_payment_id: str | None = None  # Id of the charge at the provider, set when it succeeds
+    provider_payment_id: str | None = None  # Id of the charge at the provider, succeeded or declined
     failure_reason: str | None = None  # Why the provider declined the charge
 
 
@@ -52,4 +52,4 @@ class PaymentRequest(pydantic.BaseModel):
     cart_id: uuid.UUID
     payment_method_id: uuid.UUID | None = None
     # A repeated key returns the payment it started instead of starting another. Over HTTP, the `Idempotency-Key` header
-    idempotency_key: annotations.NotEmptyStr | None = None
+    idempotency_key: annotations.IdempotencyKey | None = None

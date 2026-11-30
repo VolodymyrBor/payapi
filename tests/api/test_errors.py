@@ -30,6 +30,7 @@ def answer_to(app: flask.Flask, error: Exception) -> TestResponse:
 @pytest.mark.parametrize(
     ('error', 'status'),
     [
+        (errors.InvalidRequestError('The Idempotency-Key header is longer than 255 characters'), 400),
         (errors.NotFoundError('The cart is not found'), 404),
         (errors.ConflictError('The cart is checked_out, not active'), 409),
         (errors.UnprocessableError('The cart has no items'), 422),
@@ -62,7 +63,11 @@ def test_internal_details_of_a_service_error_are_not_answered(app):
 
 
 def test_error_of_no_kind_is_an_internal_error(app):
-    assert answer_to(app, errors.AppError('A bug')).status_code == 500
+    response = answer_to(app, errors.AppError('A bug'))
+
+    assert response.status_code == 500
+    assert set(response.get_json()) == {'detail'}
+    assert 'A bug' not in response.get_json()['detail']
 
 
 def test_rejected_request_is_logged_at_warning(app, caplog):

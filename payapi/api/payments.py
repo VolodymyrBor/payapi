@@ -4,6 +4,8 @@ import flask
 from flask_pydantic import validate
 from injection import inject
 
+from payapi.core import errors
+from payapi.core.annotations import IDEMPOTENCY_KEY_MAX_LENGTH
 from payapi.modules.payments.controllers import PaymentController
 from payapi.modules.payments.enums import PaymentStatus
 from payapi.modules.payments.models import PaymentGet, PaymentRequest
@@ -22,8 +24,16 @@ def start_payment(body: PaymentRequest, payment_controller: PaymentController) -
     A request repeated with the same `Idempotency-Key` header gets the answer of the payment it started.
     """
     # flask-pydantic doesn't validate headers. An empty key is no key.
-    idempotency_key = flask.request.headers.get(IDEMPOTENCY_KEY_HEADER) or None
-    payment = payment_controller.response(body.model_copy(update={'idempotency_key': idempotency_key}))
+    idempotency_key = flask.request.headers.get(IDEMPOTENCY_KEY_HEADER)
+    if idempotency_key:
+        if len(idempotency_key) > IDEMPOTENCY_KEY_MAX_LENGTH:
+            msg = f'The {IDEMPOTENCY_KEY_HEADER} header is longer than {IDEMPOTENCY_KEY_MAX_LENGTH} characters'
+            raise errors.InvalidRequestError(msg)
+        if body.idempotency_key not in {None, idempotency_key}:
+            msg = f'The {IDEMPOTENCY_KEY_HEADER} header and `idempotency_key` of the body are different'
+            raise errors.InvalidRequestError(msg)
+        body = body.model_copy(update={'idempotency_key': idempotency_key})
+    payment = payment_controller.response(body)
     if payment.status == PaymentStatus.SUCCEEDED:
         return payment, http.HTTPStatus.CREATED
     return payment, http.HTTPStatus.PAYMENT_REQUIRED

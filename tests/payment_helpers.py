@@ -5,8 +5,10 @@ import uuid
 
 import injection
 import pytest
+import sqlalchemy
 
 from payapi.core import errors
+from payapi.core.database import Database
 from payapi.main import request_scope
 from payapi.modules.cart_total.services import BaseCartTotalService
 from payapi.modules.payments.controllers import PaymentController
@@ -56,3 +58,10 @@ def payment_item_lines(payment_id: uuid.UUID) -> list[tuple[uuid.UUID, int, deci
     with request_scope():
         payment_items = injection.get_instance(PaymentItemTable).find_many(PaymentItemDb.payment_id == payment_id)
     return [(item.product_id, item.quantity, item.unit_price) for item in payment_items]
+
+
+def connections_in_use() -> int:
+    """How many database connections are taken from the pool right now"""
+    pool = injection.get_instance(Database).engine.pool
+    assert isinstance(pool, sqlalchemy.QueuePool)
+    return pool.checkedout()

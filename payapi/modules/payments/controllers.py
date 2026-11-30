@@ -115,12 +115,16 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         """Charge a pending payment again and save the result.
 
         The provider charges a payment id once, so this gets the result of the first charge if there was one.
+        The cart isn't checked again: the first charge may have succeeded, so even a cart abandoned since
+        is checked out when the provider says it is paid.
         """
         payment_method = self.payment_method_table.get(payment.payment_method_id)
+        self.session.commit()  # Ends the transaction of the reads: no connection is held while the service answers
         charge = self._charge(payment, payment_method)
         return self._save_result(payment, charge)
 
     def _get_total(self, cart: shop_models.CartGet) -> CartTotal:
+        self.session.commit()  # Ends the transaction of the reads: no connection is held while the service answers
         total = self.cart_total_service.get_total(cart.id)
         if total.amount <= 0:
             msg = 'The cart has nothing to pay for'

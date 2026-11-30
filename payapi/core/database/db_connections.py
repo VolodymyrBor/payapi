@@ -4,11 +4,12 @@ import injection
 import sqlalchemy
 from sqlalchemy import orm
 
+from payapi.configs.app_configs import AppConfig
+from payapi.configs.database_configs import DatabaseConfig
 from payapi.core import logs
 from payapi.core.configurable import ConfigurableConnectionManager
 from payapi.core.dependency import Scope, scoped_conf_connection_manager
-from payapi.configs.app_configs import AppConfig
-from payapi.configs.database_configs import DatabaseConfig
+
 
 @scoped_conf_connection_manager(Scope.LIFESPAN)
 class Database(ConfigurableConnectionManager[DatabaseConfig, sqlalchemy.Engine], logs.LoggerMixin):

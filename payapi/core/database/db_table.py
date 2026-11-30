@@ -1,11 +1,12 @@
 import contextlib
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from typing import override
 
 import psycopg.errors
 import pydantic
 import sqlalchemy
+import sqlalchemy.exc
 from sqlalchemy import orm
 
 from payapi.core import logs
@@ -116,7 +117,7 @@ class Table[
         return self.get_model_cls.model_validate(row, from_attributes=True)
 
     @contextlib.contextmanager
-    def _writing(self) -> Iterator[None]:
+    def _writing(self) -> Generator[None]:
         """Flush the changes in a savepoint, so a failed write leaves the rest of the transaction usable"""
         try:
             with self.session.begin_nested():

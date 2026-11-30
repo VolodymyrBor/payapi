@@ -6,6 +6,10 @@ class AppError(Exception):
     """
 
 
+class InvalidRequestError(AppError):
+    """The request itself is wrong, e.g. it gives two different values for the same thing"""
+
+
 class NotFoundError(AppError):
     """What the request names doesn't exist, or isn't the client's"""
 

@@ -44,4 +44,5 @@ class PayApi(flask.Flask):
 def create_app() -> PayApi:
     app = PayApi(__name__)
     app.register_blueprint(api.blueprint)
+    api.errors.register_http_error_handler(app)
     return app

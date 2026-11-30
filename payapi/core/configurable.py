@@ -4,7 +4,7 @@ import pydantic
 
 from payapi.configs.app_configs import AppConfig
 
-from .connection import ResourceManager, ConnectionManager
+from .connection import ConnectionManager, ResourceManager
 
 
 class Configurable[ConfigT: pydantic.BaseModel](abc.ABC):

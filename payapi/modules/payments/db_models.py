@@ -17,7 +17,7 @@ class PaymentDb(Base):
     amount: orm.Mapped[Price]
     currency: orm.Mapped[Currency]
     status: orm.Mapped[PaymentStatus] = orm.mapped_column(TextEnum(PaymentStatus), default=PaymentStatus.PENDING)
-    provider_payment_id: orm.Mapped[str | None]  # Id of the charge at the provider, set when it succeeds
+    provider_payment_id: orm.Mapped[str | None]  # Id of the charge at the provider, succeeded or declined
     failure_reason: orm.Mapped[str | None]  # Why the provider declined the charge
     idempotency_key: orm.Mapped[str | None]  # Given by the client, so a repeated request returns this payment
     created_at: orm.Mapped[CreatedAt]

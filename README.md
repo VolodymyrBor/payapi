@@ -12,7 +12,7 @@ The project is managed by [uv](https://docs.astral.sh/uv/), which also installs 
 
 ### 2. Python
 
-The project needs Python 3.15 or newer. It uses PEP 695 generics and the `type` statement.
+The project needs Python 3.15 or newer.
 
 ```bash
 uv python install 3.15
@@ -93,11 +93,10 @@ uv run alembic revision --autogenerate -m "<message>"       # new migration from
 
 ## Tests and checks
 
-The tests need the migrated PostgreSQL from `.config.yaml`:
+The tests need the PostgreSQL server from `.config.yaml`. They run on their own database, `payapi_test` (the configured name + `_test`), which each test session creates again and migrates, so the app's data is never touched:
 
 ```bash
 docker compose up -d postgres
-uv run alembic upgrade head
 
 uv run pytest                                                # all tests
 uv run pytest tests/api/test_payments.py                     # the endpoint
@@ -105,7 +104,7 @@ uv run pytest tests/modules/test_payment_concurrency.py::test_parallel_requests_
 uv run pytest --cov                                          # with line and branch coverage, required 100%
 ```
 
-The tests always load the `mocked` profile, whatever `.config.yaml` says. Tests that commit create their own user, cart and card, and delete them afterwards, so the sample data is left as it is.
+The tests always load the `mocked` profile, whatever `.config.yaml` says. Tests that commit create their own user, cart and card, and delete them afterwards, so one test never sees the rows of another.
 
 ```bash
 uv run ruff check .              # lint (rules in pyproject.toml, line length 120)
@@ -137,7 +136,7 @@ These ids are from the sample data: Alice, her active cart (1 × Blue Kettle 45.
 | `user_id`           | yes      | The user who pays (a stand-in for authentication)                                             |
 | `cart_id`           | yes      | The cart the user confirmed. It must still be the user's `active` cart                        |
 | `payment_method_id` | no       | The card to charge. When it is left out, the user's default card is used                      |
-| `Idempotency-Key`   | no       | Makes the request safe to repeat: a repeat gets the payment the key started                   |
+| `Idempotency-Key`   | no       | Makes the request safe to repeat: a repeat gets the payment the key started. At most 255 characters. It can also be sent as `idempotency_key` in the body; if both are sent, they must be the same |
 
 ### Response
 
@@ -183,7 +182,7 @@ The amount is a string, so no precision is lost.
 
 | Status | When                                                                                                                  |
 |--------|-----------------------------------------------------------------------------------------------------------------------|
-| 400    | The body is invalid (from flask-pydantic, see below)                                                                   |
+| 400    | The body or the `Idempotency-Key` header is invalid (see below)                                                        |
 | 404    | The cart or the card is not found, or is another user's                                                                |
 | 409    | The cart is not active; it already has a pending or succeeded payment; or it changed while the total was calculated |
 | 422    | The cart has no items; its total is not positive; the user has no default card; or the idempotency key was used with another card |
@@ -192,6 +191,10 @@ The amount is a string, so no precision is lost.
 ```json
 {"detail": "The cart is checked_out, not active"}
 ```
+
+Errors of Flask itself (an unknown path, a wrong method, a body that is not JSON, an unexpected error) are answered as `{"detail": "<message>"}` too.
+
+An `Idempotency-Key` header that is too long, or that differs from `idempotency_key` in the body, is answered **400** with `{"detail": "<message>"}`.
 
 An invalid body is answered with **400** and the fields that failed validation:
 
@@ -287,7 +290,7 @@ The brief leaves these open:
 - **Authentication is out of scope.** `user_id` in the body stands in for the authenticated user. The cart and the card must belong to that user. Someone else's cart or card is answered 404, like a missing one, so the response doesn't reveal that it exists.
 - **A cart is charged at most once.** A partial unique index allows one `pending` or `succeeded` payment per cart, so parallel or repeated requests can't charge twice, even across processes. A `failed` payment doesn't count, so the user can retry after a decline.
 - **The payment pays for a snapshot of the cart.** When the payment starts, the cart items are copied to `payment_items`, and that copy is the record of what was bought. The cart is never locked. If it changes while the total is calculated, the request is answered 409. So is a total that isn't the sum of `quantity × unit_price` of the copied items, which also catches a cart that changed and changed back meanwhile. This assumes the cart total service adds nothing to that sum (taxes, shipping, discounts). The cart endpoints, which are not part of this task, should refuse changes to a cart that is not `active`.
-- **The pending payment is committed before the charge**, so a charge always has a record. If the provider doesn't answer, the payment stays `pending`. A request repeated with the same `Idempotency-Key` charges it again: the provider charges a payment id once, so the card is never charged twice. A pending payment that started without a key, or that the client never repeats, needs reconciling with the provider (webhooks or a periodic job), which is out of scope.
+- **The pending payment is committed before the charge**, so a charge always has a record. If the provider doesn't answer, the payment stays `pending`. A request repeated with the same `Idempotency-Key` charges it again: the provider charges a payment id once, so the card is never charged twice. If that charge succeeds, the cart is checked out even if it was abandoned meanwhile, since it is paid. A pending payment that started without a key, or that the client never repeats, needs reconciling with the provider (webhooks or a periodic job), which is out of scope.
 - **A declined card is answered 402 with the `failed` payment**, so the client gets both the outcome and the record.
 - **Stock and orders are out of scope.** The payment doesn't change `stock_quantity`. Its items play the part of an order's lines.
 - **The external APIs are assumed**: `POST /carts/total` and `POST /charges`, as shown above. Both are mocked by default.

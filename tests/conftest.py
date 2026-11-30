@@ -1,9 +1,14 @@
 import logging
 
+import alembic.command
+import alembic.config
+import injection
 import pytest
+import sqlalchemy
 from injection.loaders import load_packages
 
 import payapi
+from payapi.configs.app_configs import ROOT_DIR, AppConfig
 from payapi.core.profiles import Profile, load_profiles
 from payapi.main import create_app, lifespan
 
@@ -13,6 +18,23 @@ load_packages(payapi)
 load_profiles([Profile.MOCKED])
 
 pytest_plugins = ['tests.shop_fixtures']
+
+TEST_DATABASE_SUFFIX = '_test'
+
+
+@pytest.fixture(scope='session', autouse=True)
+def test_database():
+    """Run the tests on their own database, e.g. `payapi_test`, so they never touch the data of the app.
+
+    It is created again and migrated for each test session, on the PostgreSQL server of `.config.yaml`.
+    """
+    database_config = injection.get_instance(AppConfig).database
+    server = sqlalchemy.create_engine(database_config.url, isolation_level='AUTOCOMMIT', poolclass=sqlalchemy.NullPool)
+    database_config.name += TEST_DATABASE_SUFFIX  # What the app and the migrations connect to from now on
+    with server.connect() as connection:
+        connection.execute(sqlalchemy.text(f'DROP DATABASE IF EXISTS "{database_config.name}" WITH (FORCE)'))
+        connection.execute(sqlalchemy.text(f'CREATE DATABASE "{database_config.name}"'))
+    alembic.command.upgrade(alembic.config.Config(toml_file=ROOT_DIR / 'pyproject.toml'), 'head')
 
 
 @pytest.fixture(autouse=True)

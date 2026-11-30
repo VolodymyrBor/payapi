@@ -8,7 +8,7 @@ from injection.loaders import PythonModuleLoader
 
 from payapi.configs.app_configs import AppConfig
 
-from .configurable import ConfigurableResourceManager, ConfigurableConnectionManager
+from .configurable import ConfigurableConnectionManager, ConfigurableResourceManager
 from .connection import ResourceManager
 from .profiles import load_profiles
 
