@@ -72,7 +72,7 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
             raise errors.ConflictError(f'The cart is {cart.status}, not active')
         cart_items = self._get_cart_items(cart)
         payment_method = self._get_payment_method(request)
-        total = self.cart_total_service.get_total(cart.id)
+        total = self._get_total(cart)
         payment = self._start_payment(request, cart, cart_items, payment_method, total)
         charge = self._charge(payment, payment_method)
         return self._save_result(payment, charge)
@@ -92,7 +92,10 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         cart: shop_models.CartGet,
         request: models.PaymentRequest,
     ) -> models.PaymentGet | None:
-        """The finished payment that a request with the same idempotency key started, answered again as it is"""
+        """The payment that a request with the same idempotency key started.
+
+        A finished payment is answered again as it is. A pending one, whose charge got no answer, is charged again.
+        """
         if request.idempotency_key is None:
             return None
         payment = self.payment_table.find_one_or_none(
@@ -105,9 +108,24 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
             msg = 'The idempotency key was used with another payment method'
             raise errors.UnprocessableError(msg)
         if payment.status == PaymentStatus.PENDING:
-            msg = 'A payment with this idempotency key is in progress'
-            raise errors.ConflictError(msg)
+            return self._resume_payment(payment)
         return payment
+
+    def _resume_payment(self, payment: models.PaymentGet) -> models.PaymentGet:
+        """Charge a pending payment again and save the result.
+
+        The provider charges a payment id once, so this gets the result of the first charge if there was one.
+        """
+        payment_method = self.payment_method_table.get(payment.payment_method_id)
+        charge = self._charge(payment, payment_method)
+        return self._save_result(payment, charge)
+
+    def _get_total(self, cart: shop_models.CartGet) -> CartTotal:
+        total = self.cart_total_service.get_total(cart.id)
+        if total.amount <= 0:
+            msg = 'The cart has nothing to pay for'
+            raise errors.UnprocessableError(msg)
+        return total
 
     def _get_cart_items(self, cart: shop_models.CartGet) -> list[shop_models.CartItemGet]:
         cart_items = self.cart_item_table.find_many(shop_db_models.CartItemDb.cart_id == cart.id)
@@ -144,7 +162,11 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         payment_method: shop_models.UserPaymentMethodGet,
         total: CartTotal,
     ) -> models.PaymentGet:
-        """Commit the pending payment with a snapshot of the cart, if the cart is still what the total was taken of"""
+        """Commit the pending payment with a snapshot of the cart, if the cart is still what the total was taken of.
+
+        The snapshot must be the items read before the total, and the total must be the amount of the snapshot:
+        a cart changed and changed back meanwhile has the same items, but its total is the one of the other items.
+        """
         try:
             payment = self.payment_table.insert(
                 models.PaymentCreate(
@@ -160,7 +182,7 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
                 raise
             raise errors.ConflictError(PAYMENT_CONFLICTS[error.constraint_name]) from error
         payment_items = self.payment_item_table.copy_cart_items(payment.id, cart.id)
-        if _item_lines(payment_items) != _item_lines(cart_items):
+        if _item_lines(payment_items) != _item_lines(cart_items) or _items_amount(payment_items) != total.amount:
             self.session.rollback()
             msg = 'The cart changed during the payment, confirm it again'
             raise errors.ConflictError(msg)
@@ -205,3 +227,7 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
 def _item_lines(items: Iterable[shop_models.CartItemGet | models.PaymentItemGet]) -> ItemLines:
     """What the items are, whatever their order: a product can be in a cart more than once"""
     return collections.Counter((item.product_id, item.quantity, item.unit_price) for item in items)
+
+
+def _items_amount(items: Iterable[models.PaymentItemGet]) -> decimal.Decimal:
+    return sum((item.quantity * item.unit_price for item in items), decimal.Decimal(0))

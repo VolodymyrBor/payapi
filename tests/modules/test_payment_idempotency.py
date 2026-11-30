@@ -6,8 +6,11 @@ Needs the migrated PostgreSQL. Parallel requests with the same key are tested in
 import uuid
 
 from payapi.core import errors
+from payapi.modules.payment_provider import mocks
+from payapi.modules.payment_provider.services import PaymentProviderError
 from payapi.modules.payments.enums import PaymentStatus
-from tests.payment_helpers import handle, payment_statuses, rejection
+from payapi.modules.shop.enums import CartStatus
+from tests.payment_helpers import cart_status, handle, payment_statuses, rejection
 from tests.shop_fixtures import UNIT_PRICE, add_cart, add_cart_item, add_payment_method
 
 
@@ -38,11 +41,24 @@ def test_new_key_retries_after_a_decline(shop):
     assert payment_statuses(shop.cart_id) == [PaymentStatus.FAILED, PaymentStatus.SUCCEEDED]
 
 
-def test_repeated_key_of_a_pending_payment_is_a_conflict(shop):
+def test_repeated_key_of_a_pending_payment_charges_it_again(shop, monkeypatch):
+    unavailable_card_id = add_payment_method(shop.user_id, 'tok_test_unavailable')
+    rejection(shop.payment_request(payment_method_id=unavailable_card_id, idempotency_key='key-1'))
+    monkeypatch.setattr(mocks, 'UNAVAILABLE_TOKEN_MARK', 'no token has it')  # The provider answers again
+
+    payment = handle(shop.payment_request(idempotency_key='key-1'))
+
+    assert payment.status == PaymentStatus.SUCCEEDED
+    assert payment.payment_method_id == unavailable_card_id
+    assert payment_statuses(shop.cart_id) == [PaymentStatus.SUCCEEDED]
+    assert cart_status(shop.cart_id) == CartStatus.CHECKED_OUT
+
+
+def test_repeated_key_of_a_pending_payment_stays_pending_without_the_provider(shop):
     unavailable_card_id = add_payment_method(shop.user_id, 'tok_test_unavailable')
     rejection(shop.payment_request(payment_method_id=unavailable_card_id, idempotency_key='key-1'))
 
-    assert rejection(shop.payment_request(idempotency_key='key-1')) is errors.ConflictError
+    assert rejection(shop.payment_request(idempotency_key='key-1')) is PaymentProviderError
     assert payment_statuses(shop.cart_id) == [PaymentStatus.PENDING]
 
 

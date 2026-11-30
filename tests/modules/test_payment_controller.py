@@ -166,6 +166,17 @@ def test_unavailable_total_records_no_payment(shop):
     assert payment_statuses(shop.cart_id) == []
 
 
+class FreeCartTotalService(BaseCartTotalService):
+    @override
+    def _get_total(self, cart_id: uuid.UUID) -> CartTotal:
+        return CartTotal(amount=0, currency='USD')
+
+
+def test_total_that_is_not_positive_is_unprocessable(shop):
+    assert rejection(shop.payment_request(), FreeCartTotalService()) is errors.UnprocessableError
+    assert payment_statuses(shop.cart_id) == []
+
+
 class CartUpdateError(Exception):
     pass
 

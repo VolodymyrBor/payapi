@@ -66,6 +66,19 @@ def test_cart_changed_while_the_total_is_calculated_is_a_conflict(shop, change_c
     assert payment_statuses(shop.cart_id) == []
 
 
+class RestoredCartTotalService(BaseCartTotalService):
+    """Answers the total of other items: the cart changed and changed back while the total was calculated"""
+
+    @override
+    def _get_total(self, cart_id: uuid.UUID) -> CartTotal:
+        return CartTotal(amount=UNIT_PRICE, currency='USD')
+
+
+def test_total_of_other_items_than_the_cart_has_is_a_conflict(shop):
+    assert rejection(shop.payment_request(), RestoredCartTotalService()) is errors.ConflictError
+    assert payment_statuses(shop.cart_id) == []
+
+
 class BarrierCartTotalService(BaseCartTotalService):
     """Answers the total once every parallel request asked for it, so they all insert their payment at once"""
 

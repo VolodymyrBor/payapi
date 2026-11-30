@@ -185,9 +185,9 @@ The amount is a string, so no precision is lost.
 |--------|-----------------------------------------------------------------------------------------------------------------------|
 | 400    | The body is invalid (from flask-pydantic, see below)                                                                   |
 | 404    | The cart or the card is not found, or is another user's                                                                |
-| 409    | The cart is not active; it already has a pending or succeeded payment; it changed while the total was calculated; or the idempotency key's payment is still pending |
-| 422    | The cart has no items; the user has no default card; or the idempotency key was used with another card                  |
-| 502    | The cart total service or the payment provider is unavailable. If the provider didn't answer, the payment stays `pending` |
+| 409    | The cart is not active; it already has a pending or succeeded payment; or it changed while the total was calculated |
+| 422    | The cart has no items; its total is not positive; the user has no default card; or the idempotency key was used with another card |
+| 502    | The cart total service or the payment provider is unavailable. If the provider didn't answer, the payment stays `pending`: repeat the request with the same `Idempotency-Key` to charge it again |
 
 ```json
 {"detail": "The cart is checked_out, not active"}
@@ -286,8 +286,8 @@ The brief leaves these open:
 - **One active cart per user.** The base schema describes this but doesn't enforce it, so migration `0002` adds a partial unique index on `carts (user_id) WHERE status = 'active'`.
 - **Authentication is out of scope.** `user_id` in the body stands in for the authenticated user. The cart and the card must belong to that user. Someone else's cart or card is answered 404, like a missing one, so the response doesn't reveal that it exists.
 - **A cart is charged at most once.** A partial unique index allows one `pending` or `succeeded` payment per cart, so parallel or repeated requests can't charge twice, even across processes. A `failed` payment doesn't count, so the user can retry after a decline.
-- **The payment pays for a snapshot of the cart.** When the payment starts, the cart items are copied to `payment_items`, and that copy is the record of what was bought. The cart is never locked. If it changes while the total is calculated, the request is answered 409. The cart endpoints, which are not part of this task, should refuse changes to a cart that is not `active`.
-- **The pending payment is committed before the charge**, so a charge always has a record. If the provider doesn't answer, the payment stays `pending`. Reconciling it with the provider (webhooks or a periodic job) is out of scope.
+- **The payment pays for a snapshot of the cart.** When the payment starts, the cart items are copied to `payment_items`, and that copy is the record of what was bought. The cart is never locked. If it changes while the total is calculated, the request is answered 409. So is a total that isn't the sum of `quantity × unit_price` of the copied items, which also catches a cart that changed and changed back meanwhile. This assumes the cart total service adds nothing to that sum (taxes, shipping, discounts). The cart endpoints, which are not part of this task, should refuse changes to a cart that is not `active`.
+- **The pending payment is committed before the charge**, so a charge always has a record. If the provider doesn't answer, the payment stays `pending`. A request repeated with the same `Idempotency-Key` charges it again: the provider charges a payment id once, so the card is never charged twice. A pending payment that started without a key, or that the client never repeats, needs reconciling with the provider (webhooks or a periodic job), which is out of scope.
 - **A declined card is answered 402 with the `failed` payment**, so the client gets both the outcome and the record.
 - **Stock and orders are out of scope.** The payment doesn't change `stock_quantity`. Its items play the part of an order's lines.
 - **The external APIs are assumed**: `POST /carts/total` and `POST /charges`, as shown above. Both are mocked by default.
