@@ -1,20 +1,20 @@
 import collections
 import decimal
-import http
 import uuid
 from collections.abc import Iterable
 from typing import override
 
 import injection
 
-from payapi.core.controller import Controller, ControllerError
+from payapi.core import errors
+from payapi.core.controller import Controller
 from payapi.core.database import DatabaseSession, UniqueViolationError
 from payapi.core.dependency import Scope
 from payapi.modules.cart_total.models import CartTotal
-from payapi.modules.cart_total.services import BaseCartTotalService, CartTotalError
+from payapi.modules.cart_total.services import BaseCartTotalService
 from payapi.modules.payment_provider.enums import ChargeStatus
 from payapi.modules.payment_provider.models import Charge, ChargeRequest
-from payapi.modules.payment_provider.services import BasePaymentProviderService, PaymentProviderError
+from payapi.modules.payment_provider.services import BasePaymentProviderService
 from payapi.modules.shop import db_models as shop_db_models
 from payapi.modules.shop import models as shop_models
 from payapi.modules.shop.enums import CartStatus
@@ -63,7 +63,7 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         cart = self._get_active_cart(request)
         cart_items = self._get_cart_items(cart)
         payment_method = self._get_payment_method(request)
-        total = self._get_total(cart)
+        total = self.cart_total_service.get_total(cart.id)
         payment = self._start_payment(cart, cart_items, payment_method, total)
         charge = self._charge(payment, payment_method)
         return self._save_result(payment, charge)
@@ -74,15 +74,17 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
             shop_db_models.CartDb.user_id == request.user_id,
         )
         if cart is None:
-            raise ControllerError(http.HTTPStatus.NOT_FOUND, 'The cart is not found')
+            msg = 'The cart is not found'
+            raise errors.NotFoundError(msg)
         if cart.status != CartStatus.ACTIVE:
-            raise ControllerError(http.HTTPStatus.CONFLICT, f'The cart is {cart.status}, not active')
+            raise errors.ConflictError(f'The cart is {cart.status}, not active')
         return cart
 
     def _get_cart_items(self, cart: shop_models.CartGet) -> list[shop_models.CartItemGet]:
         cart_items = self.cart_item_table.find_many(shop_db_models.CartItemDb.cart_id == cart.id)
         if not cart_items:
-            raise ControllerError(http.HTTPStatus.UNPROCESSABLE_ENTITY, 'The cart has no items')
+            msg = 'The cart has no items'
+            raise errors.UnprocessableError(msg)
         return cart_items
 
     def _get_payment_method(self, request: models.PaymentRequest) -> shop_models.UserPaymentMethodGet:
@@ -93,21 +95,17 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
                 payment_method_db.user_id == request.user_id,
             )
             if payment_method is None:
-                raise ControllerError(http.HTTPStatus.NOT_FOUND, 'The payment method is not found')
+                msg = 'The payment method is not found'
+                raise errors.NotFoundError(msg)
             return payment_method
         payment_method = self.payment_method_table.find_one_or_none(
             payment_method_db.user_id == request.user_id,
             payment_method_db.is_default.is_(True),
         )
         if payment_method is None:
-            raise ControllerError(http.HTTPStatus.UNPROCESSABLE_ENTITY, 'The user has no default payment method')
+            msg = 'The user has no default payment method'
+            raise errors.UnprocessableError(msg)
         return payment_method
-
-    def _get_total(self, cart: shop_models.CartGet) -> CartTotal:
-        try:
-            return self.cart_total_service.get_total(cart.id)
-        except CartTotalError as error:
-            raise ControllerError(http.HTTPStatus.BAD_GATEWAY, 'The total of the cart is unavailable') from error
 
     def _start_payment(
         self,
@@ -129,30 +127,28 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         except UniqueViolationError as error:
             if error.constraint_name != LIVE_PAYMENT_CONSTRAINT:
                 raise
-            raise ControllerError(
-                http.HTTPStatus.CONFLICT,
-                'The cart already has a pending or succeeded payment',
-            ) from error
+            msg = 'The cart already has a pending or succeeded payment'
+            raise errors.ConflictError(msg) from error
         payment_items = self.payment_item_table.copy_cart_items(payment.id, cart.id)
         if _item_lines(payment_items) != _item_lines(cart_items):
             self.session.rollback()
-            raise ControllerError(http.HTTPStatus.CONFLICT, 'The cart changed during the payment, confirm it again')
+            msg = 'The cart changed during the payment, confirm it again'
+            raise errors.ConflictError(msg)
         self.session.commit()
         return payment
 
     def _charge(self, payment: models.PaymentGet, payment_method: shop_models.UserPaymentMethodGet) -> Charge:
-        try:
-            return self.payment_provider.charge(
-                ChargeRequest(
-                    payment_id=payment.id,
-                    token=payment_method.provider_token,
-                    amount=payment.amount,
-                    currency=payment.currency,
-                ),
-            )
-        except PaymentProviderError as error:
-            # Whether the card was charged is unknown: the payment stays pending until it is reconciled
-            raise ControllerError(http.HTTPStatus.BAD_GATEWAY, 'The payment provider is unavailable') from error
+        """When the provider doesn't answer, whether the card was charged is unknown,
+        so the payment stays pending until it is reconciled
+        """
+        return self.payment_provider.charge(
+            ChargeRequest(
+                payment_id=payment.id,
+                token=payment_method.provider_token,
+                amount=payment.amount,
+                currency=payment.currency,
+            ),
+        )
 
     def _save_result(self, payment: models.PaymentGet, charge: Charge) -> models.PaymentGet:
         """Save the payment and the cart in one transaction, so they never disagree"""

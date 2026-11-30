@@ -8,17 +8,18 @@ import pydantic
 
 from payapi.configs.app_configs import AppConfig
 from payapi.configs.cart_total_configs import CartTotalServiceConfig
-from payapi.core import logs
+from payapi.core import errors, logs
 from payapi.core.dependency import Scope, scoped_conf_connection_manager
 from payapi.core.http_client import HttpClient
 
 from . import models
 
 
-class CartTotalError(Exception):
+class CartTotalError(errors.ExternalServiceError):
     def __init__(self, cart_id: uuid.UUID, reason: str):
-        super().__init__(f'The total of the cart {cart_id} could not be calculated: {reason}')
+        super().__init__('The total of the cart is unavailable')
         self.cart_id = cart_id
+        self.reason = reason  # Internal details, kept out of the message for the client
 
 
 class BaseCartTotalService(logs.LoggerMixin, abc.ABC):

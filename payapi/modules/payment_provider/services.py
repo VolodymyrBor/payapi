@@ -8,19 +8,20 @@ import pydantic
 
 from payapi.configs.app_configs import AppConfig
 from payapi.configs.payment_provider_configs import PaymentProviderServiceConfig
-from payapi.core import logs
+from payapi.core import errors, logs
 from payapi.core.dependency import Scope, scoped_conf_connection_manager
 from payapi.core.http_client import HttpClient
 
 from . import models
 
 
-class PaymentProviderError(Exception):
+class PaymentProviderError(errors.ExternalServiceError):
     """The provider didn't answer the charge, so whether the card was charged is unknown"""
 
     def __init__(self, payment_id: uuid.UUID, reason: str):
-        super().__init__(f'The charge of the payment {payment_id} failed: {reason}')
+        super().__init__('The payment provider is unavailable')
         self.payment_id = payment_id
+        self.reason = reason  # Internal details, kept out of the message for the client
 
 
 class BasePaymentProviderService(logs.LoggerMixin, abc.ABC):
