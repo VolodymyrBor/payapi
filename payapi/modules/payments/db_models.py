@@ -19,6 +19,7 @@ class PaymentDb(Base):
     status: orm.Mapped[PaymentStatus] = orm.mapped_column(TextEnum(PaymentStatus), default=PaymentStatus.PENDING)
     provider_payment_id: orm.Mapped[str | None]  # Id of the charge at the provider, set when it succeeds
     failure_reason: orm.Mapped[str | None]  # Why the provider declined the charge
+    idempotency_key: orm.Mapped[str | None]  # Given by the client, so a repeated request returns this payment
     created_at: orm.Mapped[CreatedAt]
     updated_at: orm.Mapped[UpdatedAt]
 
@@ -31,6 +32,8 @@ sqlalchemy.Index(
     unique=True,
     postgresql_where=PaymentDb.status.in_([PaymentStatus.PENDING, PaymentStatus.SUCCEEDED]),
 )
+# An idempotency key starts at most one payment of a cart. Scoped to the cart, so a key never finds another user's
+sqlalchemy.Index('uq_payments_cart_id_idempotency_key', PaymentDb.cart_id, PaymentDb.idempotency_key, unique=True)
 
 
 class PaymentItemDb(Base):

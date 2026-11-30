@@ -15,6 +15,7 @@ class PaymentCreate(pydantic.BaseModel):
     amount: Annotated[annotations.Price, pydantic.Field(gt=0)]
     currency: annotations.CurrencyCode
     status: PaymentStatus = PaymentStatus.PENDING
+    idempotency_key: str | None = None
 
 
 class PaymentUpdate(pydantic.BaseModel):
@@ -50,3 +51,5 @@ class PaymentRequest(pydantic.BaseModel):
     user_id: uuid.UUID
     cart_id: uuid.UUID
     payment_method_id: uuid.UUID | None = None
+    # A repeated key returns the payment it started instead of starting another. Over HTTP, the `Idempotency-Key` header
+    idempotency_key: annotations.NotEmptyStr | None = None

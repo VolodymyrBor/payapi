@@ -20,11 +20,15 @@ from payapi.modules.shop import models as shop_models
 from payapi.modules.shop.enums import CartStatus
 from payapi.modules.shop.tables import CartItemTable, CartTable, UserPaymentMethodTable
 
-from . import models
+from . import db_models, models
 from .enums import PaymentStatus
 from .tables import PaymentItemTable, PaymentTable
 
-LIVE_PAYMENT_CONSTRAINT = 'uq_payments_cart_id_live'  # At most one pending or succeeded payment per cart
+# Messages of the unique constraints a new payment can violate
+PAYMENT_CONFLICTS = {
+    'uq_payments_cart_id_live': 'The cart already has a pending or succeeded payment',
+    'uq_payments_cart_id_idempotency_key': 'A payment with this idempotency key is in progress',
+}
 
 type ItemLines = collections.Counter[tuple[uuid.UUID, int, decimal.Decimal]]
 
@@ -60,15 +64,20 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
 
     @override
     def response(self, request: models.PaymentRequest) -> models.PaymentGet:
-        cart = self._get_active_cart(request)
+        cart = self._get_cart(request)
+        payment = self._find_payment_of_idempotency_key(cart, request)
+        if payment is not None:
+            return payment
+        if cart.status != CartStatus.ACTIVE:
+            raise errors.ConflictError(f'The cart is {cart.status}, not active')
         cart_items = self._get_cart_items(cart)
         payment_method = self._get_payment_method(request)
         total = self.cart_total_service.get_total(cart.id)
-        payment = self._start_payment(cart, cart_items, payment_method, total)
+        payment = self._start_payment(request, cart, cart_items, payment_method, total)
         charge = self._charge(payment, payment_method)
         return self._save_result(payment, charge)
 
-    def _get_active_cart(self, request: models.PaymentRequest) -> shop_models.CartGet:
+    def _get_cart(self, request: models.PaymentRequest) -> shop_models.CartGet:
         cart = self.cart_table.find_one_or_none(
             shop_db_models.CartDb.id == request.cart_id,
             shop_db_models.CartDb.user_id == request.user_id,
@@ -76,9 +85,29 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         if cart is None:
             msg = 'The cart is not found'
             raise errors.NotFoundError(msg)
-        if cart.status != CartStatus.ACTIVE:
-            raise errors.ConflictError(f'The cart is {cart.status}, not active')
         return cart
+
+    def _find_payment_of_idempotency_key(
+        self,
+        cart: shop_models.CartGet,
+        request: models.PaymentRequest,
+    ) -> models.PaymentGet | None:
+        """The finished payment that a request with the same idempotency key started, answered again as it is"""
+        if request.idempotency_key is None:
+            return None
+        payment = self.payment_table.find_one_or_none(
+            db_models.PaymentDb.cart_id == cart.id,
+            db_models.PaymentDb.idempotency_key == request.idempotency_key,
+        )
+        if payment is None:
+            return None
+        if request.payment_method_id not in {None, payment.payment_method_id}:
+            msg = 'The idempotency key was used with another payment method'
+            raise errors.UnprocessableError(msg)
+        if payment.status == PaymentStatus.PENDING:
+            msg = 'A payment with this idempotency key is in progress'
+            raise errors.ConflictError(msg)
+        return payment
 
     def _get_cart_items(self, cart: shop_models.CartGet) -> list[shop_models.CartItemGet]:
         cart_items = self.cart_item_table.find_many(shop_db_models.CartItemDb.cart_id == cart.id)
@@ -109,6 +138,7 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
 
     def _start_payment(
         self,
+        request: models.PaymentRequest,
         cart: shop_models.CartGet,
         cart_items: list[shop_models.CartItemGet],
         payment_method: shop_models.UserPaymentMethodGet,
@@ -122,13 +152,13 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
                     payment_method_id=payment_method.id,
                     amount=total.amount,
                     currency=total.currency,
+                    idempotency_key=request.idempotency_key,
                 ),
             )
         except UniqueViolationError as error:
-            if error.constraint_name != LIVE_PAYMENT_CONSTRAINT:
+            if error.constraint_name not in PAYMENT_CONFLICTS:
                 raise
-            msg = 'The cart already has a pending or succeeded payment'
-            raise errors.ConflictError(msg) from error
+            raise errors.ConflictError(PAYMENT_CONFLICTS[error.constraint_name]) from error
         payment_items = self.payment_item_table.copy_cart_items(payment.id, cart.id)
         if _item_lines(payment_items) != _item_lines(cart_items):
             self.session.rollback()
