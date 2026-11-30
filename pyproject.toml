@@ -20,6 +20,7 @@ dependencies = [
 dev = [
     "pyrefly>=1.5.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "types-gunicorn>=27.0.1.20261122",
 ]
@@ -58,7 +59,14 @@ ignore = [
 "__init__.py" = ["F401"]
 "tests/**" = ["C408", "FBT"]
 
+[tool.coverage.run]
+source = ["payapi"]
+branch = true
+
 [tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 100
 exclude_also = [
     "raise AssertionError",
     "raise NotImplementedError",

@@ -101,7 +101,8 @@ uv run alembic upgrade head
 
 uv run pytest                                                # all tests
 uv run pytest tests/api/test_payments.py                     # the endpoint
-uv run pytest tests/test_payment_controller.py::test_parallel_requests_charge_the_cart_once
+uv run pytest tests/modules/test_payment_concurrency.py::test_parallel_requests_charge_the_cart_once
+uv run pytest --cov                                          # with line and branch coverage, required 100%
 ```
 
 The tests always load the `mocked` profile, whatever `.config.yaml` says. Tests that commit create their own user, cart and card, and delete them afterwards, so the sample data is left as it is.

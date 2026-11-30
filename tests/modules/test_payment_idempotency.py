@@ -1,0 +1,73 @@
+"""`PaymentController` with an idempotency key: a repeated request gets the payment it started.
+
+Needs the migrated PostgreSQL. Parallel requests with the same key are tested in `test_payment_concurrency.py`.
+"""
+
+import uuid
+
+from payapi.core import errors
+from payapi.modules.payments.enums import PaymentStatus
+from tests.payment_helpers import handle, payment_statuses, rejection
+from tests.shop_fixtures import UNIT_PRICE, add_cart, add_cart_item, add_payment_method
+
+
+def test_repeated_key_returns_the_payment_without_charging_again(shop):
+    payment = handle(shop.payment_request(idempotency_key='key-1'))
+
+    assert handle(shop.payment_request(idempotency_key='key-1')) == payment
+    assert payment.idempotency_key == 'key-1'
+    assert payment_statuses(shop.cart_id) == [PaymentStatus.SUCCEEDED]
+
+
+def test_repeated_key_returns_the_declined_payment_instead_of_retrying(shop):
+    declined_card_id = add_payment_method(shop.user_id, 'tok_test_declined')
+    request = shop.payment_request(payment_method_id=declined_card_id, idempotency_key='key-1')
+    payment = handle(request)
+
+    assert handle(request) == payment
+    assert payment_statuses(shop.cart_id) == [PaymentStatus.FAILED]
+
+
+def test_new_key_retries_after_a_decline(shop):
+    declined_card_id = add_payment_method(shop.user_id, 'tok_test_declined')
+    handle(shop.payment_request(payment_method_id=declined_card_id, idempotency_key='key-1'))
+
+    payment = handle(shop.payment_request(idempotency_key='key-2'))
+
+    assert payment.status == PaymentStatus.SUCCEEDED
+    assert payment_statuses(shop.cart_id) == [PaymentStatus.FAILED, PaymentStatus.SUCCEEDED]
+
+
+def test_repeated_key_of_a_pending_payment_is_a_conflict(shop):
+    unavailable_card_id = add_payment_method(shop.user_id, 'tok_test_unavailable')
+    rejection(shop.payment_request(payment_method_id=unavailable_card_id, idempotency_key='key-1'))
+
+    assert rejection(shop.payment_request(idempotency_key='key-1')) is errors.ConflictError
+    assert payment_statuses(shop.cart_id) == [PaymentStatus.PENDING]
+
+
+def test_repeated_key_with_another_payment_method_is_unprocessable(shop):
+    handle(shop.payment_request(idempotency_key='key-1'))
+    other_card_id = add_payment_method(shop.user_id, 'tok_test_mastercard')
+
+    request = shop.payment_request(payment_method_id=other_card_id, idempotency_key='key-1')
+
+    assert rejection(request) is errors.UnprocessableError
+
+
+def test_key_is_scoped_to_the_cart(shop):
+    handle(shop.payment_request(idempotency_key='key-1'))  # Checks the first cart out
+    next_cart_id = add_cart(shop.user_id)
+    add_cart_item(next_cart_id, shop.product_id, quantity=1)
+
+    payment = handle(shop.payment_request(cart_id=next_cart_id, idempotency_key='key-1'))
+
+    assert payment.cart_id == next_cart_id
+    assert payment.amount == UNIT_PRICE
+
+
+def test_key_used_by_another_user_is_not_found(shop):
+    """The cart is checked before the key, so a key never reveals another user's payment"""
+    handle(shop.payment_request(idempotency_key='key-1'))
+
+    assert rejection(shop.payment_request(user_id=uuid.uuid4(), idempotency_key='key-1')) is errors.NotFoundError
