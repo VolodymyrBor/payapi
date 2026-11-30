@@ -47,3 +47,15 @@ cart_total_service:
       max_backoff_wait: 5
       status_forcelist: [429, 502, 503, 504]
       allowed_methods: [POST]
+
+payment_provider_service:
+  base_url: http://localhost:8002
+  timeout: 5  # Seconds, for each attempt
+  charge:
+    path: /charges
+    retry:
+      total: 3  # Retries after the first attempt
+      backoff_factor: 0.5
+      max_backoff_wait: 5
+      status_forcelist: [429, 502, 503, 504]
+      allowed_methods: [POST]  # Safe to retry only because each charge carries an Idempotency-Key

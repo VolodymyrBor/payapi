@@ -60,6 +60,13 @@ class Table[
         self.logger.debug('Find %s: %d found', self._model_name, len(rows))
         return [self._to_get_model(row) for row in rows]
 
+    def count(self, *criteria: sqlalchemy.ColumnElement[bool]) -> int:
+        """The number of rows matching all criteria, counted by the database without loading them"""
+        statement = sqlalchemy.select(sqlalchemy.func.count()).select_from(self.db_model_cls).where(*criteria)
+        row_count = self.session.scalar(statement) or 0
+        self.logger.debug('Count %s: %d', self._model_name, row_count)
+        return row_count
+
     def insert(self, create_model: CreateModelT) -> GetModelT:
         """Insert a row. The returned model has its server defaults, e.g. `id` and `created_at`."""
         row = self.db_model_cls(**create_model.model_dump())

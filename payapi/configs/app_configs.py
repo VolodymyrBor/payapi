@@ -9,7 +9,7 @@ import pydantic_settings
 from payapi.core import annotations
 from payapi.core.profiles import Profile
 
-from . import cart_total_configs, database_configs, gunicorn_configs, log_configs
+from . import cart_total_configs, database_configs, gunicorn_configs, log_configs, payment_provider_configs
 
 _logger = logging.getLogger(__name__)
 
@@ -40,6 +40,9 @@ class AppConfig(pydantic_settings.BaseSettings):
     gunicorn: gunicorn_configs.GunicornConfig = gunicorn_configs.GunicornConfig()
     database: database_configs.DatabaseConfig = database_configs.DatabaseConfig()
     cart_total_service: cart_total_configs.CartTotalServiceConfig = cart_total_configs.CartTotalServiceConfig()
+    payment_provider_service: payment_provider_configs.PaymentProviderServiceConfig = (
+        payment_provider_configs.PaymentProviderServiceConfig()
+    )
 
     @override
     @classmethod
