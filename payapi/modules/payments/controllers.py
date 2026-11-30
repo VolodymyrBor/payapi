@@ -35,7 +35,7 @@ type ItemLines = collections.Counter[tuple[uuid.UUID, int, decimal.Decimal]]
 
 @injection.scoped(Scope.REQUEST)
 class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
-    """Starts the payment of the active cart of a user, as `PAYMENT_FLOW.md` describes.
+    """Starts the payment of the active cart of a user.
 
     The pending payment is committed before the card is charged, so a charge always has a record,
     even if the process dies before the result is saved. It is committed with a snapshot of the cart items,
