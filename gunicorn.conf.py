@@ -7,7 +7,6 @@ and close it on graceful shutdown (SIGTERM).
 import contextlib
 
 from payapi.configs.app_configs import AppConfig
-from payapi.core.logs import logger_configure
 from payapi.main import lifespan
 
 _config = AppConfig()
@@ -35,7 +34,6 @@ accesslog = '-'
 
 
 def post_worker_init(worker):
-    logger_configure()
     _lifespan_context.enter_context(lifespan())
 
 

@@ -132,7 +132,8 @@ def test_default_profile_injects_the_http_service():
 
     result = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, check=False)
 
-    assert result.stdout.strip() == CartTotalService.__name__, result.stderr
+    # The last line: the lifespan logs to stdout before it
+    assert result.stdout.splitlines()[-1:] == [CartTotalService.__name__], result.stderr
 
 
 def test_calculated_total_is_logged_at_info(caplog):

@@ -176,4 +176,5 @@ def test_default_profile_injects_the_http_provider():
 
     result = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, check=False)
 
-    assert result.stdout.strip() == PaymentProviderService.__name__, result.stderr
+    # The last line: the lifespan logs to stdout before it
+    assert result.stdout.splitlines()[-1:] == [PaymentProviderService.__name__], result.stderr

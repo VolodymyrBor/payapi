@@ -15,7 +15,8 @@ _logger = logs.get_logger('main')
 
 @contextlib.contextmanager
 def lifespan() -> Generator[None]:
-    """Application lifespan, shared by all request threads."""
+    """Application lifespan"""
+    logs.logger_configure()
     with injection.define_scope(Scope.LIFESPAN, kind=injection.ScopeKind.SHARED, threadsafe=True):
         _logger.info('Application started')
         yield
