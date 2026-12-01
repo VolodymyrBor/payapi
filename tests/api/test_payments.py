@@ -55,15 +55,28 @@ def test_unavailable_provider_is_a_bad_gateway(client, shop):
     assert response.json == {'detail': 'The payment provider is unavailable'}
 
 
-def test_request_repeated_with_the_idempotency_key_gets_the_same_answer(client, shop):
+def test_request_repeated_with_the_idempotency_key_gets_the_same_payment_as_ok(client, shop):
     headers = {'Idempotency-Key': 'key-1'}
     first_response = client.post('/api/payments', json=payment_body(shop), headers=headers)
 
     response = client.post('/api/payments', json=payment_body(shop), headers=headers)
 
-    assert response.status_code == first_response.status_code == 201
+    assert first_response.status_code == 201
+    assert response.status_code == 200
     assert response.json == first_response.json
     assert response.json['idempotency_key'] == 'key-1'
+
+
+def test_request_repeated_with_the_idempotency_key_of_a_declined_payment_still_requires_a_payment(client, shop):
+    declined_card_id = add_payment_method(shop.user_id, 'tok_test_declined')
+    body = payment_body(shop, payment_method_id=str(declined_card_id))
+    headers = {'Idempotency-Key': 'key-1'}
+    first_response = client.post('/api/payments', json=body, headers=headers)
+
+    response = client.post('/api/payments', json=body, headers=headers)
+
+    assert response.status_code == first_response.status_code == 402
+    assert response.json == first_response.json
 
 
 def test_idempotency_key_can_be_in_both_the_header_and_the_body(client, shop):

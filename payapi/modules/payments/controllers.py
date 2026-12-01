@@ -34,7 +34,7 @@ type ItemLines = collections.Counter[tuple[uuid.UUID, int, decimal.Decimal]]
 
 
 @injection.scoped(Scope.REQUEST)
-class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
+class PaymentController(Controller[models.PaymentRequest, models.PaymentResponse]):
     """Starts the payment of the active cart of a user.
 
     The pending payment is committed before the card is charged, so a charge always has a record,
@@ -63,11 +63,11 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         self.payment_provider = payment_provider
 
     @override
-    def response(self, request: models.PaymentRequest) -> models.PaymentGet:
+    def response(self, request: models.PaymentRequest) -> models.PaymentResponse:
         cart = self._get_cart(request)
         payment = self._find_payment_of_idempotency_key(cart, request)
         if payment is not None:
-            return payment
+            return models.PaymentResponse(payment=payment, is_repeated=True)
         if cart.status != CartStatus.ACTIVE:
             raise errors.ConflictError(f'The cart is {cart.status}, not active')
         cart_items = self._get_cart_items(cart)
@@ -75,7 +75,7 @@ class PaymentController(Controller[models.PaymentRequest, models.PaymentGet]):
         total = self._get_total(cart)
         payment = self._start_payment(request, cart, cart_items, payment_method, total)
         charge = self._charge(payment, payment_method)
-        return self._save_result(payment, charge)
+        return models.PaymentResponse(payment=self._save_result(payment, charge))
 
     def _get_cart(self, request: models.PaymentRequest) -> shop_models.CartGet:
         cart = self.cart_table.find_one_or_none(

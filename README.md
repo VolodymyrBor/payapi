@@ -150,6 +150,8 @@ These ids are from the sample data: Alice, her active cart (1 × Blue Kettle 45.
 
 **201 Created**: the card was charged and the cart is now `checked_out`.
 
+**200 OK**: the same body, for a request repeated with the `Idempotency-Key` of a payment that is charged. Nothing was created or charged by the repeat.
+
 ```json
 {
   "id": "b2937f03-b624-4362-91a0-f600b81b00ba",

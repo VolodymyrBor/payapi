@@ -22,12 +22,12 @@ from payapi.modules.shop.tables import CartTable
 
 
 def handle(request: PaymentRequest, total_service: BaseCartTotalService | None = None) -> PaymentGet:
-    """The answer of the controller, with the injected cart total service or `total_service`"""
+    """The payment the controller answers with, using the injected cart total service or `total_service`"""
     with request_scope():
         controller = injection.get_instance(PaymentController)
         if total_service is not None:
             controller.cart_total_service = total_service
-        return controller.response(request)
+        return controller.response(request).payment
 
 
 def rejection(request: PaymentRequest, total_service: BaseCartTotalService | None = None) -> type[errors.AppError]:

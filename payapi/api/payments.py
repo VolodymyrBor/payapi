@@ -21,7 +21,8 @@ IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key'
 def start_payment(body: PaymentRequest, payment_controller: PaymentController) -> tuple[PaymentGet, http.HTTPStatus]:
     """Pay for the active cart of a user: 201 when the card is charged, 402 when it is declined.
 
-    A request repeated with the same `Idempotency-Key` header gets the answer of the payment it started.
+    A request repeated with the same `Idempotency-Key` header gets the payment it started: 200 instead of 201,
+    since this request created nothing, and 402 again when it was declined.
     """
     # flask-pydantic doesn't validate headers. An empty key is no key.
     idempotency_key = flask.request.headers.get(IDEMPOTENCY_KEY_HEADER)
@@ -33,7 +34,9 @@ def start_payment(body: PaymentRequest, payment_controller: PaymentController) -
             msg = f'The {IDEMPOTENCY_KEY_HEADER} header and `idempotency_key` of the body are different'
             raise errors.InvalidRequestError(msg)
         body = body.model_copy(update={'idempotency_key': idempotency_key})
-    payment = payment_controller.response(body)
-    if payment.status == PaymentStatus.SUCCEEDED:
-        return payment, http.HTTPStatus.CREATED
-    return payment, http.HTTPStatus.PAYMENT_REQUIRED
+    response = payment_controller.response(body)
+    if response.payment.status != PaymentStatus.SUCCEEDED:
+        return response.payment, http.HTTPStatus.PAYMENT_REQUIRED
+    if response.is_repeated:
+        return response.payment, http.HTTPStatus.OK
+    return response.payment, http.HTTPStatus.CREATED

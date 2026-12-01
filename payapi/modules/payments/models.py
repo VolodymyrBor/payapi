@@ -53,3 +53,10 @@ class PaymentRequest(pydantic.BaseModel):
     payment_method_id: uuid.UUID | None = None
     # A repeated key returns the payment it started instead of starting another. Over HTTP, the `Idempotency-Key` header
     idempotency_key: annotations.IdempotencyKey | None = None
+
+
+class PaymentResponse(pydantic.BaseModel):
+    """Answer to a `PaymentRequest`"""
+
+    payment: PaymentGet
+    is_repeated: bool = False  # The idempotency key of the request had already started the payment
