@@ -25,6 +25,7 @@ def sessions_client(app):
     return test_app.test_client(), sessions
 
 
+@pytest.mark.postgres
 def test_session_queries_the_database(sessions_client):
     client, _ = sessions_client
 

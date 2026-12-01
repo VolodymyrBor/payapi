@@ -93,16 +93,24 @@ uv run alembic revision --autogenerate -m "<message>"       # new migration from
 
 ## Tests and checks
 
-The tests need the PostgreSQL server from `.config.yaml`. They run on their own database, `payapi_test` (the configured name + `_test`), which each test session creates again and migrates, so the app's data is never touched:
+The tests are split by the `postgres` mark:
+
+- Tests **without** the mark need no database. They cover the plumbing: configuration, dependency injection, logging, HTTP clients, error answers, request validation.
+- Tests **with** the mark connect to the PostgreSQL server from `.config.yaml`. They cover the tables, the payment flow and the endpoint. They run on their own database, `payapi_test` (the configured name + `_test`), which the test session creates again and migrates, so the app's data is never touched.
 
 ```bash
-docker compose up -d postgres
+uv run pytest -m "not postgres"                              # 1. tests without PostgreSQL, nothing to start
 
-uv run pytest                                                # all tests
+docker compose up -d postgres
+uv run pytest -m postgres                                    # 2. only the tests with PostgreSQL
+uv run pytest                                                # 3. all tests
+
 uv run pytest tests/api/test_payments.py                     # the endpoint
 uv run pytest tests/modules/test_payment_concurrency.py::test_parallel_requests_charge_the_cart_once
-uv run pytest --cov                                          # with line and branch coverage, required 100%
+uv run pytest --cov                                          # all tests with line and branch coverage, required 100%
 ```
+
+A test is marked with `@pytest.mark.postgres` (or `pytestmark = pytest.mark.postgres` for a whole file). Tests that use the `shop` fixture are marked automatically. A test without the mark that connects to the database fails, with a message asking for the mark.
 
 The tests always load the `mocked` profile, whatever `.config.yaml` says. Tests that commit create their own user, cart and card, and delete them afterwards, so one test never sees the rows of another.
 

@@ -22,11 +22,12 @@ pytest_plugins = ['tests.shop_fixtures']
 TEST_DATABASE_SUFFIX = '_test'
 
 
-@pytest.fixture(scope='session', autouse=True)
+@pytest.fixture(scope='session')
 def test_database():
-    """Run the tests on their own database, e.g. `payapi_test`, so they never touch the data of the app.
+    """Run the `postgres` tests on their own database, e.g. `payapi_test`, so they never touch the data of the app.
 
-    It is created again and migrated for each test session, on the PostgreSQL server of `.config.yaml`.
+    It is created again and migrated for each test session that runs such a test, on the PostgreSQL server
+    of `.config.yaml`.
     """
     database_config = injection.get_instance(AppConfig).database
     server = sqlalchemy.create_engine(database_config.url, isolation_level='AUTOCOMMIT', poolclass=sqlalchemy.NullPool)
@@ -35,6 +36,24 @@ def test_database():
         connection.execute(sqlalchemy.text(f'DROP DATABASE IF EXISTS "{database_config.name}" WITH (FORCE)'))
         connection.execute(sqlalchemy.text(f'CREATE DATABASE "{database_config.name}"'))
     alembic.command.upgrade(alembic.config.Config(toml_file=ROOT_DIR / 'pyproject.toml'), 'head')
+
+
+def refuse_database_connection(_engine: sqlalchemy.Engine):
+    msg = 'This test connects to the database: mark it with `@pytest.mark.postgres`'
+    raise AssertionError(msg)
+
+
+@pytest.fixture(autouse=True)
+def database_of_postgres_tests(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
+    """Give the test database to the tests marked `postgres`, and no database at all to the other ones.
+
+    So `pytest -m "not postgres"` runs without a PostgreSQL server, and a test missing the mark fails
+    instead of connecting to the database of the app.
+    """
+    if request.node.get_closest_marker('postgres'):
+        request.getfixturevalue('test_database')
+    else:
+        monkeypatch.setattr(sqlalchemy.Engine, 'connect', refuse_database_connection)
 
 
 @pytest.fixture(autouse=True)

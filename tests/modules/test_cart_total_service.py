@@ -92,7 +92,7 @@ def test_http_service_raises_for_an_invalid_answer():
 
 @pytest.fixture
 def mock_service(app):
-    """The service injected under the mock profile, which `conftest.py` loads. Needs the sample data."""
+    """The service injected under the mock profile, which `conftest.py` loads"""
     with request_scope():
         yield injection.get_instance(BaseCartTotalService)
 
@@ -101,10 +101,12 @@ def test_mock_profile_injects_the_mock(mock_service):
     assert isinstance(mock_service, MockCartTotalService)
 
 
+@pytest.mark.postgres
 def test_mock_sums_the_cart_items(mock_service):
     assert mock_service.get_total(CART_ID) == CART_TOTAL
 
 
+@pytest.mark.postgres
 def test_mock_raises_for_a_cart_without_items(mock_service):
     with pytest.raises(CartTotalError):
         mock_service.get_total(uuid.uuid4())

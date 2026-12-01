@@ -59,6 +59,12 @@ ignore = [
 "__init__.py" = ["F401"]
 "tests/**" = ["C408", "FBT"]
 
+[tool.pytest.ini_options]
+addopts = ["--strict-markers"]
+markers = [
+    "postgres: the test connects to the PostgreSQL server of .config.yaml",
+]
+
 [tool.coverage.run]
 source = ["payapi"]
 branch = true

@@ -1,7 +1,7 @@
 """Shop data committed for tests that commit, like the payment controller and endpoint.
 
 Each test gets its own user, cart and card from the `shop` fixture, deleted after the test.
-Loaded as a plugin by `conftest.py`. Needs the migrated PostgreSQL.
+Loaded as a plugin by `conftest.py`. A test that uses `shop` is marked `postgres` by this plugin.
 """
 
 import dataclasses
@@ -59,6 +59,14 @@ def add_cart_item(cart_id: uuid.UUID, product_id: uuid.UUID, quantity: int):
             models.CartItemCreate(cart_id=cart_id, product_id=product_id, quantity=quantity, unit_price=UNIT_PRICE),
         )
         injection.get_instance(CartItemTable).session.commit()
+
+
+@pytest.hookimpl(tryfirst=True)  # Before `-m` selects the tests by their marks
+def pytest_collection_modifyitems(items: list[pytest.Item]):
+    """Mark the tests that use `shop` as `postgres`, since the fixture commits its rows to the database"""
+    for item in items:
+        if 'shop' in getattr(item, 'fixturenames', ()):
+            item.add_marker(pytest.mark.postgres)
 
 
 @pytest.fixture

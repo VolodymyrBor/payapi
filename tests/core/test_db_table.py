@@ -16,6 +16,8 @@ from payapi.modules.shop.db_models import UserDb
 from payapi.modules.shop.models import CartCreate, UserCreate, UserGet, UserUpdate
 from payapi.modules.shop.tables import CartTable, UserTable
 
+pytestmark = pytest.mark.postgres
+
 
 @pytest.fixture
 def user_table(app):
