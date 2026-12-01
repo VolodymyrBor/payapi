@@ -27,6 +27,10 @@ graceful_timeout = _config.gunicorn.graceful_timeout
 preload_app = False  # The app and its lifespan must be created in the worker, after the fork
 worker_tmp_dir = '/dev/shm'  # Heartbeat file on tmpfs, so a slow container disk can't stall workers
 
+# The app is managed by its container (signals, replicas), not by `gunicornc`. Its socket would be created
+# in the home directory, which the container's user doesn't have.
+control_socket_disable = True
+
 accesslog = '-'
 
 
